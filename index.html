@@ -235,7 +235,6 @@ input,select{font-family:inherit}
       <button class="trip-tab" onclick="setTrip(this,'multi')">Сложный маршрут</button>
     </div>
     <div class="search-card">
-      <!-- Города теперь выпадающие списки (select), заполняются из DB -->
       <div class="search-field">
         <label>Откуда</label>
         <select id="from"><option value="">Любой город</option></select>
@@ -364,7 +363,7 @@ input,select{font-family:inherit}
 <script>
 // ============ СОСТОЯНИЕ ============
 function loadState(){
-  const raw = localStorage.getItem('skybook_v8'); // новый ключ под новую структуру
+  const raw = localStorage.getItem('skybook_v8');
   if (raw) return JSON.parse(raw);
   const s = { cart: {}, bookings: [] };
   localStorage.setItem('skybook_v8', JSON.stringify(s));
@@ -386,6 +385,11 @@ let passengers = 1;
 function fillCitySelects() {
   const fromSel = document.getElementById('from');
   const toSel = document.getElementById('to');
+  
+  // Очищаем перед заполнением, оставляя первый пункт
+  fromSel.innerHTML = '<option value="">Любой город</option>';
+  toSel.innerHTML = '<option value="">Любой город</option>';
+
   DB.getCities().forEach(city => {
     fromSel.innerHTML += `<option value="${city}">${city}</option>`;
     toSel.innerHTML += `<option value="${city}">${city}</option>`;
@@ -560,7 +564,6 @@ function addToCart(id){
   const currentQty = state.cart[id] || 0;
   const totalQty = Object.values(state.cart).reduce((s, q) => s + q, 0);
 
-  // Проверка ограничений из "базы данных"
   const check = DB.canAddToCart(id, currentQty, passengers, totalQty);
   if (!check.ok) {
     toast(check.msg);
@@ -621,7 +624,6 @@ function renderCart(){
   }
 
   body.innerHTML = items.map(({flight:f, qty})=>{
-    // Блокируем "+", если достигнут лимит на рейс или лимит корзины
     const atFlightLimit = qty >= DB.limits.maxSeatsPerOrder;
     const atTotalLimit = count >= DB.limits.maxTotalSeats;
 
@@ -666,7 +668,6 @@ function confirmOrder(){
   const email = document.getElementById('pEmail').value.trim();
   if (!name || !email){ toast('Заполните ФИО и Email'); return; }
 
-  // Проверка лимита активных заказов на email
   const orderCheck = DB.canPlaceOrder(email);
   if (!orderCheck.ok){ toast(orderCheck.msg); return; }
 
@@ -682,14 +683,12 @@ function confirmOrder(){
     subtotal += f.price*qty;
     lines.push(`${f.from_city} → ${f.to_city} × ${qty} — ${(f.price*qty).toLocaleString('ru-RU')} ₽`);
     
-    // Добавляем в "базу данных"
     DB.addBooking({
       flight_id:f.id, from:f.from_city, to:f.to_city,
       qty, price:f.price, name, email
     });
   }
   
-  // Сохраняем бронирования и в localStorage
   state.bookings = DB.bookings;
   const fee = DB.calcFee(subtotal);
   const total = subtotal+fee;
@@ -719,19 +718,23 @@ function toast(msg){
 }
 
 // ============ ИНИЦИАЛИЗАЦИЯ ============
-fillCitySelects(); // Заполняем города из БД
+// Ждём загрузки DOM, чтобы все элементы точно были на месте
+document.addEventListener('DOMContentLoaded', () => {
+  fillCitySelects();
+  
+  // Устанавливаем дефолтные даты (декабрь 2026)
+  document.getElementById('dateFrom').value = '2026-12-04';
+  document.getElementById('dateTo').value = '2026-12-09';
 
-document.getElementById('dateFrom').value = '2026-12-04';
-document.getElementById('dateTo').value = '2026-12-09';
+  document.getElementById('passengers').addEventListener('input', ()=>{
+    getPassengers();
+    searchFlights();
+  });
 
-document.getElementById('passengers').addEventListener('input', ()=>{
-  getPassengers();
+  // Запускаем первый поиск
   searchFlights();
+  renderCart();
 });
-
-// Запускаем первый поиск
-searchFlights();
-renderCart();
 </script>
 </body>
 </html>
