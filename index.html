@@ -365,21 +365,9 @@ input,select{font-family:inherit}
 <div class="toast" id="toast"></div>
 
 <script>
-// ============ ДАННЫЕ (БОЛЬШОЙ СПИСОК ГОРОДОВ) ============
-const CITIES = [
-  // Россия
-  "Москва", "Санкт-Петербург", "Казань", "Сочи", "Екатеринбург", "Новосибирск", 
-  "Краснодар", "Калининград", "Владивосток", "Иркутск", "Самара", "Уфа", 
-  "Ростов-на-Дону", "Красноярск", "Пермь", "Воронеж", "Волгоград", "Саратов", 
-  "Тюмень", "Барнаул", "Омск", "Челябинск", "Хабаровск", "Якутск", "Мурманск",
-  // Заграница (популярные направления)
-  "Стамбул", "Дубай", "Ереван", "Тбилиси", "Анталья", "Бангкок", 
-  "Пхукет", "Хургада", "Шарм-эль-Шейх", "Минск", "Ташкент", "Бишкек", 
-  "Алматы", "Баку", "Белград", "Симферополь"
-].sort(); // Сортируем по алфавиту для удобства
-
-const AIRLINES = ["Аэрофлот","S7 Airlines","Победа","UTair","Уральские авиалинии","Россия","Emirates","Turkish Airlines","Flydubai"];
-
+// ============ ДАННЫЕ ============
+const CITIES = ["Москва","Санкт-Петербург","Казань","Сочи","Екатеринбург","Новосибирск","Краснодар","Калининград"];
+const AIRLINES = ["Аэрофлот","S7 Airlines","Победа","UTair","Уральские авиалинии","Россия"];
 const rand = n => Math.floor(Math.random()*n);
 const pad = n => n<10?'0'+n:''+n;
 const fmtDT = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
@@ -387,13 +375,12 @@ const fmtT = d => pad(d.getHours())+':'+pad(d.getMinutes());
 const fmtD = d => pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear();
 const fmtInputDate = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
 
-// ============ ГЕНЕРАТОР РЕЙСОВ ============
+// ============ ГЕНЕРАТОР РЕЙСОВ (ДЕКАБРЬ 2026) ============
 function genFlights(){
   const arr = [];
   let id = 1;
-  // Генерируем больше рейсов (по 8 на день), так как городов стало больше
   for (let day = 1; day <= 31; day++){
-    for (let k = 0; k < 8; k++){
+    for (let k = 0; k < 5; k++){
       let from = CITIES[rand(CITIES.length)];
       let to = CITIES[rand(CITIES.length)];
       while(to === from) to = CITIES[rand(CITIES.length)];
@@ -410,7 +397,7 @@ function genFlights(){
         depart_iso: fmtInputDate(dep),
         depart_hm: fmtT(dep), arrive_hm: fmtT(arrive),
         duration: dur, airline: AIRLINES[rand(AIRLINES.length)],
-        price: 3000 + rand(25000), seats_left: 50 + rand(150),
+        price: 3000 + rand(15000), seats_left: 50 + rand(150),
         stops: rand(5) === 0 ? 1 : 0
       });
     }
@@ -420,13 +407,13 @@ function genFlights(){
 
 // ============ STATE ============
 function loadState(){
-  const raw = localStorage.getItem('skybook_v9'); // Обновил ключ
+  const raw = localStorage.getItem('skybook_v8'); // Обновил ключ для сброса кэша
   if (raw) return JSON.parse(raw);
   const s = { flights: genFlights(), cart: {}, bookings: [] };
-  localStorage.setItem('skybook_v9', JSON.stringify(s));
+  localStorage.setItem('skybook_v8', JSON.stringify(s));
   return s;
 }
-const save = () => localStorage.setItem('skybook_v9', JSON.stringify(state));
+const save = () => localStorage.setItem('skybook_v8', JSON.stringify(state));
 let state = loadState();
 
 let sortMode = 'price';
@@ -441,9 +428,11 @@ function initCities(){
   fromSelect.innerHTML = CITIES.map(c => `<option value="${c}">${c}</option>`).join('');
   toSelect.innerHTML = CITIES.map(c => `<option value="${c}">${c}</option>`).join('');
   
+  // По умолчанию ставим Москва -> Сочи
   fromSelect.value = 'Москва';
   toSelect.value = 'Сочи';
   
+  // Обработчики для проверки совпадения
   fromSelect.addEventListener('change', checkCityMatch);
   toSelect.addEventListener('change', checkCityMatch);
 }
