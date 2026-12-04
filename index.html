@@ -110,6 +110,26 @@ input,select{font-family:inherit}
   color:var(--text);width:100%;background:transparent;
 }
 .search-field input::placeholder{color:#94a3b8;font-weight:500}
+.search-field input:disabled{color:#94a3b8;cursor:not-allowed}
+.search-field.disabled{opacity:.6;pointer-events:none}
+
+/* Passengers stepper */
+.pax-control{display:flex;align-items:center;gap:6px}
+.pax-control input{
+  width:40px;text-align:center;font-size:16px;font-weight:700;
+  border:none;outline:none;background:transparent;
+  -moz-appearance:textfield;
+}
+.pax-control input::-webkit-outer-spin-button,
+.pax-control input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pax-btn{
+  width:26px;height:26px;border-radius:6px;background:var(--bg);
+  color:var(--text);font-size:15px;font-weight:700;
+  display:grid;place-items:center;transition:.15s;
+}
+.pax-btn:hover{background:var(--brand-light);color:var(--brand)}
+.pax-btn:disabled{opacity:.35;cursor:not-allowed}
+
 .search-btn{
   padding:0 32px;background:var(--accent);color:#fff;
   font-weight:700;font-size:15px;transition:.15s;white-space:nowrap;
@@ -215,6 +235,7 @@ input,select{font-family:inherit}
   color:var(--text);line-height:1;
 }
 .flight-buy .price small{font-size:13px;font-weight:600;color:var(--muted)}
+.flight-buy .price-per{font-size:11px;color:var(--muted);font-weight:500}
 .flight-buy .seats-left{font-size:12px;color:var(--muted)}
 .flight-buy .seats-left.low{color:var(--danger);font-weight:600}
 .buy-btn{
@@ -276,6 +297,7 @@ input,select{font-family:inherit}
   border-radius:6px;transition:.15s;
 }
 .qty-control button:hover{background:var(--bg)}
+.qty-control button:disabled{opacity:.3;cursor:not-allowed}
 .qty-control span{min-width:28px;text-align:center;font-weight:700;font-size:13px}
 .ci-price{font-weight:700;font-size:15px;color:var(--brand)}
 
@@ -320,11 +342,11 @@ input,select{font-family:inherit}
 .modal-body{padding:24px;display:flex;flex-direction:column;gap:16px}
 .form-field{display:flex;flex-direction:column;gap:6px}
 .form-field label{font-size:12px;font-weight:600;color:var(--muted)}
-.form-field input{
+.form-field input, .form-field select{
   padding:12px 14px;border:1px solid var(--line);border-radius:10px;
-  font-size:14px;outline:none;transition:.15s;
+  font-size:14px;outline:none;transition:.15s;background:var(--white);
 }
-.form-field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(10,108,255,.1)}
+.form-field input:focus, .form-field select:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(10,108,255,.1)}
 .modal-foot{padding:0 24px 24px;display:flex;gap:10px}
 .btn-secondary{
   flex:1;padding:14px;border-radius:10px;background:var(--bg);
@@ -430,13 +452,17 @@ input,select{font-family:inherit}
         <label>Туда</label>
         <input id="dateFrom" type="date">
       </div>
-      <div class="search-field">
+      <div class="search-field" id="dateToField">
         <label>Обратно</label>
-        <input id="dateTo" type="date">
+        <input id="dateTo" type="date" disabled>
       </div>
       <div class="search-field">
         <label>Пассажиры</label>
-        <input id="passengers" value="1 пассажир" readonly>
+        <div class="pax-control">
+          <button class="pax-btn" onclick="changePax(-1)" aria-label="Меньше">−</button>
+          <input id="passengers" type="number" min="1" max="9" value="1">
+          <button class="pax-btn" onclick="changePax(1)" aria-label="Больше">+</button>
+        </div>
       </div>
       <button class="search-btn" onclick="searchFlights()">
         Найти билеты
@@ -531,7 +557,7 @@ input,select{font-family:inherit}
       </div>
       <div class="form-field">
         <label>Способ оплаты</label>
-        <select id="pPay" style="padding:12px 14px;border:1px solid var(--line);border-radius:10px;font-size:14px;outline:none">
+        <select id="pPay">
           <option>Банковская карта</option>
           <option>СБП</option>
           <option>ЮMoney</option>
@@ -595,27 +621,58 @@ function genFlights(){
 
 // ============ STATE ============
 function loadState(){
-  const raw = localStorage.getItem('skybook_v3');
+  const raw = localStorage.getItem('skybook_v4');
   if (raw) return JSON.parse(raw);
   const s = { flights:genFlights(), cart:{}, bookings:[] };
-  localStorage.setItem('skybook_v3', JSON.stringify(s));
+  localStorage.setItem('skybook_v4', JSON.stringify(s));
   return s;
 }
-const save = () => localStorage.setItem('skybook_v3', JSON.stringify(state));
+const save = () => localStorage.setItem('skybook_v4', JSON.stringify(state));
 let state = loadState();
 
 let sortMode = 'price';
 let tripType = 'oneway';
+let passengers = 1;
+
+// ============ ПАССАЖИРЫ ============
+function changePax(delta){
+  const input = document.getElementById('passengers');
+  let val = parseInt(input.value,10) || 1;
+  val = Math.max(1, Math.min(9, val + delta));
+  input.value = val;
+  passengers = val;
+  searchFlights();
+}
+function getPassengers(){
+  const input = document.getElementById('passengers');
+  const v = parseInt(input.value,10);
+  passengers = Math.max(1, Math.min(9, v || 1));
+  input.value = passengers;
+  return passengers;
+}
 
 // ============ UI HANDLERS ============
 function setTrip(el, type){
   document.querySelectorAll('.trip-tab').forEach(t=>t.classList.remove('active'));
   el.classList.add('active');
   tripType = type;
+
   const dateTo = document.getElementById('dateTo');
-  dateTo.disabled = type === 'oneway';
-  if (type === 'oneway') dateTo.value = '';
+  const field = document.getElementById('dateToField');
+
+  if (type === 'oneway'){
+    dateTo.disabled = true;
+    dateTo.value = '';
+    field.classList.add('disabled');
+  } else {
+    dateTo.disabled = false;
+    field.classList.remove('disabled');
+    // синхронизируем min с датой вылета
+    const df = document.getElementById('dateFrom').value;
+    if (df) dateTo.min = df;
+  }
 }
+
 function setSort(el, mode){
   document.querySelectorAll('.sort-tab').forEach(t=>t.classList.remove('active'));
   el.classList.add('active');
@@ -625,13 +682,31 @@ function setSort(el, mode){
 
 // ============ SEARCH ============
 function searchFlights(){
+  getPassengers();
+
   const from = document.getElementById('from').value.trim().toLowerCase();
   const to = document.getElementById('to').value.trim().toLowerCase();
   const minP = parseFloat(document.getElementById('minPrice').value)||0;
   const maxP = parseFloat(document.getElementById('maxPrice').value)||Infinity;
 
+  // Валидация дат
+  const df = document.getElementById('dateFrom').value;
+  const dt = document.getElementById('dateTo').value;
+  if (tripType === 'round'){
+    if (!df || !dt){
+      toast('Укажите даты вылета и возвращения');
+      renderFlights([]);
+      return;
+    }
+    if (dt < df){
+      toast('Дата возвращения раньше даты вылета');
+      renderFlights([]);
+      return;
+    }
+  }
+
   let result = state.flights.filter(f =>
-    f.seats_left>0 &&
+    f.seats_left >= passengers &&
     (!from || f.from_city.toLowerCase().includes(from)) &&
     (!to || f.to_city.toLowerCase().includes(to)) &&
     f.price>=minP && f.price<=maxP
@@ -642,7 +717,9 @@ function searchFlights(){
   else if (sortMode==='depart') result.sort((a,b)=>a.depart_time.localeCompare(b.depart_time));
 
   document.getElementById('resultsMeta').textContent =
-    result.length ? `Найдено ${result.length} рейсов` : 'Ничего не найдено';
+    result.length
+      ? `Найдено ${result.length} рейсов · ${passengers} ${passengers===1?'пассажир':'пассажира'}`
+      : 'Ничего не найдено';
   document.getElementById('resultsTitle').textContent =
     (from||to) ? `${from? from[0].toUpperCase()+from.slice(1):'Любой'} → ${to? to[0].toUpperCase()+to.slice(1):'Любой'}` : 'Доступные рейсы';
 
@@ -655,6 +732,7 @@ function renderFlights(list){
     box.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><h3>Рейсы не найдены</h3><p>Попробуйте изменить фильтры или даты поиска</p></div>`;
     return;
   }
+  const pax = passengers;
   box.innerHTML = list.map(f=>{
     const inCart = state.cart[f.id] ? 'in-cart' : '';
     const btnText = state.cart[f.id] ? '✓ В корзине' : 'Выбрать';
@@ -664,6 +742,7 @@ function renderFlights(list){
     const stopsText = f.stops ? `${f.stops} пересадка` : 'Без пересадок';
     const stopsColor = f.stops ? 'color:#e53935' : 'color:#0a8f4d';
     const initials = f.airline.split(' ').map(w=>w[0]).join('').slice(0,2);
+    const totalPrice = f.price * pax;
 
     return `
     <div class="flight-card">
@@ -698,7 +777,8 @@ function renderFlights(list){
         </div>
       </div>
       <div class="flight-buy">
-        <div class="price">${f.price.toLocaleString('ru-RU')} <small>₽</small></div>
+        <div class="price">${totalPrice.toLocaleString('ru-RU')} <small>₽</small></div>
+        ${pax > 1 ? `<div class="price-per">${f.price.toLocaleString('ru-RU')} ₽ × ${pax}</div>` : ''}
         <button class="buy-btn ${inCart}" onclick="addToCart(${f.id})">${btnText}</button>
       </div>
     </div>`;
@@ -727,15 +807,24 @@ function resetFilters(){
 
 // ============ CART ============
 function addToCart(id){
-  state.cart[id] = (state.cart[id]||0)+1;
+  // проверяем, хватает ли мест под текущее число пассажиров
+  const f = state.flights.find(x=>x.id===id);
+  const already = state.cart[id]||0;
+  if (f && (already + passengers) > f.seats_left){
+    toast(`Мало мест: осталось ${f.seats_left}`);
+    return;
+  }
+  state.cart[id] = already + passengers;
   save();
   renderCart();
   searchFlights();
-  toast('Рейс добавлен в корзину');
+  toast(`Добавлено ${passengers} ${passengers===1?'билет':'билета'}`);
 }
 
 function changeQty(id, d){
+  const f = state.flights.find(x=>x.id===id);
   const q = (state.cart[id]||0)+d;
+  if (f && q > f.seats_left){ toast('Больше мест нет'); return; }
   if (q<=0) delete state.cart[id]; else state.cart[id]=q;
   save(); renderCart(); searchFlights();
 }
@@ -852,16 +941,32 @@ function toast(msg){
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=>t.classList.remove('show'), 2000);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
 }
 
 // ============ INIT ============
 const today = new Date();
 const fmtInput = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-document.getElementById('dateFrom').value = fmtInput(today);
-document.getElementById('dateFrom').min = fmtInput(today);
-document.getElementById('dateTo').min = fmtInput(today);
-document.getElementById('dateTo').disabled = true;
+const dateFrom = document.getElementById('dateFrom');
+const dateTo = document.getElementById('dateTo');
+dateFrom.value = fmtInput(today);
+dateFrom.min = fmtInput(today);
+dateTo.min = fmtInput(today);
+dateTo.disabled = true;
+document.getElementById('dateToField').classList.add('disabled');
+
+// синхронизация min у dateTo с датой вылета
+dateFrom.addEventListener('change', ()=>{
+  const v = dateFrom.value;
+  if (v) dateTo.min = v;
+  if (dateTo.value && dateTo.value < v) dateTo.value = v;
+});
+
+// ручной ввод пассажиров
+document.getElementById('passengers').addEventListener('input', ()=>{
+  getPassengers();
+  searchFlights();
+});
 
 searchFlights();
 renderCart();
