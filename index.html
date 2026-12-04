@@ -591,373 +591,49 @@ const fmtDT = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+
 const fmtT = d => pad(d.getHours())+':'+pad(d.getMinutes());
 const fmtD = d => pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear();
 
+// Генерация рейсов на 14 дней вперёд — чтобы дата вылета реально совпадала с полем
 function genFlights(){
   const arr = [];
-  for (let i=1;i<=30;i++){
-    let from = CITIES[rand(CITIES.length)];
-    let to = CITIES[rand(CITIES.length)];
-    while(to===from) to = CITIES[rand(CITIES.length)];
-    const dep = new Date(Date.now()+rand(72)*3600*1000);
-    const dur = (1+rand(6))*60 + rand(60);
-    const arrive = new Date(dep.getTime()+dur*60*1000);
-    const seats = 50+rand(150);
-    arr.push({
-      id:i, from_city:from, to_city:to,
-      depart_time:fmtDT(dep), arrive_time:fmtDT(arrive),
-      depart_date:fmtD(dep), arrive_date:fmtD(arrive),
-      depart_hm:fmtT(dep), arrive_hm:fmtT(arrive),
-      duration:dur, airline:AIRLINES[rand(AIRLINES.length)],
-      price:3000+rand(15000), seats_left:seats,
-      stops: rand(5)===0 ? 1 : 0
-    });
+  let id = 1;
+  for (let day = 0; day < 14; day++){
+    for (let k = 0; k < 4; k++){
+      let from = CITIES[rand(CITIES.length)];
+      let to = CITIES[rand(CITIES.length)];
+      while(to === from) to = CITIES[rand(CITIES.length)];
+      const dep = new Date();
+      dep.setDate(dep.getDate() + day);
+      dep.setHours(6 + rand(16), rand(4)*15, 0, 0);
+      const dur = (1 + rand(6))*60 + rand(60);
+      const arrive = new Date(dep.getTime() + dur*60*1000);
+      const seats = 50 + rand(150);
+      arr.push({
+        id: id++, from_city: from, to_city: to,
+        depart_time: fmtDT(dep), arrive_time: fmtDT(arrive),
+        depart_date: fmtD(dep), arrive_date: fmtD(arrive),
+        depart_iso: fmtInputDate(dep),   // ← для фильтра по дате
+        depart_hm: fmtT(dep), arrive_hm: fmtT(arrive),
+        duration: dur, airline: AIRLINES[rand(AIRLINES.length)],
+        price: 3000 + rand(15000), seats_left: seats,
+        stops: rand(5) === 0 ? 1 : 0
+      });
+    }
   }
   return arr;
+}
+function fmtInputDate(d){
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
 }
 
 // ============ STATE ============
 function loadState(){
-  const raw = localStorage.getItem('skybook_v5');
+  const raw = localStorage.getItem('skybook_v6');
   if (raw) return JSON.parse(raw);
-  const s = { flights:genFlights(), cart:{}, bookings:[] };
-  localStorage.setItem('skybook_v5', JSON.stringify(s));
+  const s = { flights: genFlights(), cart: {}, bookings: [] };
+  localStorage.setItem('skybook_v6', JSON.stringify(s));
   return s;
 }
-const save = () => localStorage.setItem('skybook_v5', JSON.stringify(state));
+const save = () => localStorage.setItem('skybook_v6', JSON.stringify(state));
 let state = loadState();
 
 let sortMode = 'price';
-let tripType = 'oneway';
-let passengers = 1;
-
-// ============ ПАССАЖИРЫ ============
-function changePax(delta){
-  const input = document.getElementById('passengers');
-  let val = parseInt(input.value,10) || 1;
-  val = Math.max(1, Math.min(9, val + delta));
-  input.value = val;
-  passengers = val;
-  searchFlights();
-}
-function getPassengers(){
-  const input = document.getElementById('passengers');
-  const v = parseInt(input.value,10);
-  passengers = Math.max(1, Math.min(9, v || 1));
-  input.value = passengers;
-  return passengers;
-}
-
-// ============ UI HANDLERS ============
-function setTrip(el, type){
-  document.querySelectorAll('.trip-tab').forEach(t=>t.classList.remove('active'));
-  el.classList.add('active');
-  tripType = type;
-
-  const dateTo = document.getElementById('dateTo');
-  const field = document.getElementById('dateToField');
-
-  // Поле «Обратно» всегда доступно для выбора.
-  if (type === 'oneway'){
-    field.style.opacity = '.7';
-  } else {
-    field.style.opacity = '1';
-    const df = document.getElementById('dateFrom').value;
-    if (df) dateTo.min = df;
-  }
-}
-
-function setSort(el, mode){
-  document.querySelectorAll('.sort-tab').forEach(t=>t.classList.remove('active'));
-  el.classList.add('active');
-  sortMode = mode;
-  searchFlights();
-}
-
-// ============ SEARCH ============
-function searchFlights(){
-  getPassengers();
-
-  const from = document.getElementById('from').value.trim().toLowerCase();
-  const to = document.getElementById('to').value.trim().toLowerCase();
-  const minP = parseFloat(document.getElementById('minPrice').value)||0;
-  const maxP = parseFloat(document.getElementById('maxPrice').value)||Infinity;
-
-  // Валидация дат (только для round)
-  const df = document.getElementById('dateFrom').value;
-  const dt = document.getElementById('dateTo').value;
-  if (tripType === 'round'){
-    if (!df || !dt){
-      toast('Укажите даты вылета и возвращения');
-      renderFlights([]);
-      return;
-    }
-    if (dt < df){
-      toast('Дата возвращения раньше даты вылета');
-      renderFlights([]);
-      return;
-    }
-  }
-
-  let result = state.flights.filter(f =>
-    f.seats_left >= passengers &&
-    (!from || f.from_city.toLowerCase().includes(from)) &&
-    (!to || f.to_city.toLowerCase().includes(to)) &&
-    f.price>=minP && f.price<=maxP
-  );
-
-  if (sortMode==='price') result.sort((a,b)=>a.price-b.price);
-  else if (sortMode==='time') result.sort((a,b)=>a.duration-b.duration);
-  else if (sortMode==='depart') result.sort((a,b)=>a.depart_time.localeCompare(b.depart_time));
-
-  document.getElementById('resultsMeta').textContent =
-    result.length
-      ? `Найдено ${result.length} рейсов · ${passengers} ${passengers===1?'пассажир':'пассажира'}`
-      : 'Ничего не найдено';
-  document.getElementById('resultsTitle').textContent =
-    (from||to) ? `${from? from[0].toUpperCase()+from.slice(1):'Любой'} → ${to? to[0].toUpperCase()+to.slice(1):'Любой'}` : 'Доступные рейсы';
-
-  renderFlights(result);
-}
-
-function renderFlights(list){
-  const box = document.getElementById('results');
-  if (!list.length){
-    box.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><h3>Рейсы не найдены</h3><p>Попробуйте изменить фильтры или даты поиска</p></div>`;
-    return;
-  }
-  const pax = passengers;
-  box.innerHTML = list.map(f=>{
-    const inCart = state.cart[f.id] ? 'in-cart' : '';
-    const btnText = state.cart[f.id] ? '✓ В корзине' : 'Выбрать';
-    const low = f.seats_left<20 ? 'low' : '';
-    const durH = Math.floor(f.duration/60);
-    const durM = f.duration%60;
-    const stopsText = f.stops ? `${f.stops} пересадка` : 'Без пересадок';
-    const stopsColor = f.stops ? 'color:#e53935' : 'color:#0a8f4d';
-    const initials = f.airline.split(' ').map(w=>w[0]).join('').slice(0,2);
-    const totalPrice = f.price * pax;
-
-    return `
-    <div class="flight-card">
-      <div class="flight-body">
-        <div class="flight-row">
-          <div class="airline-info">
-            <div class="airline-logo">${initials}</div>
-            <div>
-              <div style="font-size:13px;font-weight:600">${f.airline}</div>
-              <div class="airline-name">Рейс SU-${100+f.id*7}</div>
-            </div>
-          </div>
-          <div class="timeline">
-            <div class="time-block">
-              <div class="t">${f.depart_hm}</div>
-              <div class="city">${f.from_city}</div>
-            </div>
-            <div style="flex:1">
-              <div class="timeline-line"><span class="plane">✈</span></div>
-              <div class="flight-duration">${durH}ч ${durM}м</div>
-            </div>
-            <div class="time-block">
-              <div class="t">${f.arrive_hm}</div>
-              <div class="city">${f.to_city}</div>
-            </div>
-          </div>
-        </div>
-        <div class="flight-meta-row">
-          <span>📅 ${f.depart_date}</span>
-          <span style="${stopsColor}">${stopsText}</span>
-          <span class="seats-left ${low}">Осталось ${f.seats_left} мест</span>
-        </div>
-      </div>
-      <div class="flight-buy">
-        <div class="price">${totalPrice.toLocaleString('ru-RU')} <small>₽</small></div>
-        ${pax > 1 ? `<div class="price-per">${f.price.toLocaleString('ru-RU')} ₽ × ${pax}</div>` : ''}
-        <button class="buy-btn ${inCart}" onclick="addToCart(${f.id})">${btnText}</button>
-      </div>
-    </div>`;
-  }).join('');
-
-  renderAirlineFilters();
-}
-
-function renderAirlineFilters(){
-  const box = document.getElementById('airlineFilters');
-  const counts = {};
-  state.flights.forEach(f => counts[f.airline] = (counts[f.airline]||0)+1);
-  box.innerHTML = Object.entries(counts).map(([a,c])=>`
-    <label class="filter-row">
-      <input type="checkbox" checked>
-      ${a} <span class="count">${c}</span>
-    </label>`).join('');
-}
-
-function resetFilters(){
-  document.getElementById('minPrice').value = '';
-  document.getElementById('maxPrice').value = '';
-  document.querySelectorAll('#airlineFilters input').forEach(c=>c.checked=true);
-  searchFlights();
-}
-
-// ============ CART ============
-function addToCart(id){
-  const f = state.flights.find(x=>x.id===id);
-  const already = state.cart[id]||0;
-  if (f && (already + passengers) > f.seats_left){
-    toast(`Мало мест: осталось ${f.seats_left}`);
-    return;
-  }
-  state.cart[id] = already + passengers;
-  save();
-  renderCart();
-  searchFlights();
-  toast(`Добавлено ${passengers} ${passengers===1?'билет':'билета'}`);
-}
-
-function changeQty(id, d){
-  const f = state.flights.find(x=>x.id===id);
-  const q = (state.cart[id]||0)+d;
-  if (f && q > f.seats_left){ toast('Больше мест нет'); return; }
-  if (q<=0) delete state.cart[id]; else state.cart[id]=q;
-  save(); renderCart(); searchFlights();
-}
-
-function removeItem(id){
-  delete state.cart[id];
-  save(); renderCart(); searchFlights();
-  toast('Удалено из корзины');
-}
-
-function cartItems(){
-  return Object.entries(state.cart).map(([id,q])=>{
-    const f = state.flights.find(x=>x.id===+id);
-    return f?{flight:f,qty:q}:null;
-  }).filter(Boolean);
-}
-
-function renderCart(){
-  const items = cartItems();
-  const count = items.reduce((s,i)=>s+i.qty,0);
-  document.getElementById('cartBadge').textContent = count;
-
-  const body = document.getElementById('cartBody');
-  const btn = document.getElementById('checkoutBtn');
-
-  if (!items.length){
-    body.innerHTML = `<div class="cart-empty"><div class="icon">🛒</div><div style="font-weight:600;color:var(--text)">Корзина пуста</div><div style="font-size:13px">Добавьте рейсы, чтобы оформить бронь</div></div>`;
-    document.getElementById('sumTickets').textContent = '0';
-    document.getElementById('sumFee').textContent = '0 ₽';
-    document.getElementById('sumTotal').textContent = '0 ₽';
-    btn.disabled = true;
-    return;
-  }
-  body.innerHTML = items.map(({flight:f, qty})=>`
-    <div class="cart-item">
-      <div class="ci-top">
-        <div>
-          <div class="ci-route">${f.from_city} → ${f.to_city}</div>
-          <div class="ci-meta">${f.airline} • ${f.depart_date}, ${f.depart_hm}</div>
-        </div>
-        <button class="ci-remove" onclick="removeItem(${f.id})">✕</button>
-      </div>
-      <div class="ci-bottom">
-        <div class="qty-control">
-          <button onclick="changeQty(${f.id},-1)">−</button>
-          <span>${qty}</span>
-          <button onclick="changeQty(${f.id},1)">+</button>
-        </div>
-        <div class="ci-price">${(f.price*qty).toLocaleString('ru-RU')} ₽</div>
-      </div>
-    </div>`).join('');
-
-  const subtotal = items.reduce((s,i)=>s+i.flight.price*i.qty,0);
-  const fee = Math.round(subtotal*0.03);
-  document.getElementById('sumTickets').textContent = count;
-  document.getElementById('sumFee').textContent = fee.toLocaleString('ru-RU')+' ₽';
-  document.getElementById('sumTotal').textContent = (subtotal+fee).toLocaleString('ru-RU')+' ₽';
-  btn.disabled = false;
-}
-
-// ============ CHECKOUT ============
-function openCheckout(){
-  if (!cartItems().length) return;
-  closeCart();
-  document.getElementById('checkoutModal').classList.add('open');
-}
-function closeCheckout(){ document.getElementById('checkoutModal').classList.remove('open'); }
-
-function confirmOrder(){
-  const name = document.getElementById('pName').value.trim();
-  const email = document.getElementById('pEmail').value.trim();
-  if (!name || !email){ toast('Заполните ФИО и Email'); return; }
-
-  const items = cartItems();
-  for (const {flight:f, qty} of items){
-    if (f.seats_left<qty){ toast(`Мало мест: ${f.from_city}→${f.to_city}`); return; }
-  }
-
-  let subtotal = 0;
-  const lines = [];
-  for (const {flight:f, qty} of items){
-    f.seats_left -= qty;
-    subtotal += f.price*qty;
-    lines.push(`${f.from_city} → ${f.to_city} × ${qty} — ${(f.price*qty).toLocaleString('ru-RU')} ₽`);
-    state.bookings.push({
-      flight_id:f.id, from:f.from_city, to:f.to_city,
-      qty, price:f.price, name, email, at:new Date().toISOString()
-    });
-  }
-  const fee = Math.round(subtotal*0.03);
-  const total = subtotal+fee;
-  state.cart = {};
-  save();
-  renderCart();
-  searchFlights();
-  closeCheckout();
-
-  document.getElementById('orderDetails').innerHTML =
-    lines.map(l=>`<div><span>${l.split('—')[0]}</span><span>${l.split('—')[1]}</span></div>`).join('') +
-    `<div><span>Сервисный сбор</span><span>${fee.toLocaleString('ru-RU')} ₽</span></div>` +
-    `<div class="total"><span>Итого</span><span>${total.toLocaleString('ru-RU')} ₽</span></div>`;
-
-  document.getElementById('successModal').classList.add('open');
-}
-function closeSuccess(){ document.getElementById('successModal').classList.remove('open'); }
-
-// ============ HELPERS ============
-function openCart(){ document.getElementById('drawer').classList.add('open'); document.getElementById('overlay').classList.add('open'); }
-function closeCart(){ document.getElementById('drawer').classList.remove('open'); document.getElementById('overlay').classList.remove('open'); }
-
-let toastTimer;
-function toast(msg){
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
-}
-
-// ============ INIT ============
-const today = new Date();
-const fmtInput = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const dateFrom = document.getElementById('dateFrom');
-const dateTo = document.getElementById('dateTo');
-dateFrom.value = fmtInput(today);
-dateFrom.min = fmtInput(today);
-dateTo.min = fmtInput(today);
-// dateTo НЕ блокируем — поле доступно всегда
-
-dateFrom.addEventListener('change', ()=>{
-  const v = dateFrom.value;
-  if (v) dateTo.min = v;
-  if (dateTo.value && dateTo.value < v) dateTo.value = v;
-});
-
-document.getElementById('passengers').addEventListener('input', ()=>{
-  getPassengers();
-  searchFlights();
-});
-
-searchFlights();
-renderCart();
-</script>
-</body>
-</html>
+let tripType = 'oneway
