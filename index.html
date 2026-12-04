@@ -110,8 +110,6 @@ input,select{font-family:inherit}
   color:var(--text);width:100%;background:transparent;
 }
 .search-field input::placeholder{color:#94a3b8;font-weight:500}
-.search-field input:disabled{color:#94a3b8;cursor:not-allowed}
-.search-field.disabled{opacity:.6;pointer-events:none}
 
 /* Passengers stepper */
 .pax-control{display:flex;align-items:center;gap:6px}
@@ -454,7 +452,7 @@ input,select{font-family:inherit}
       </div>
       <div class="search-field" id="dateToField">
         <label>Обратно</label>
-        <input id="dateTo" type="date" disabled>
+        <input id="dateTo" type="date">
       </div>
       <div class="search-field">
         <label>Пассажиры</label>
@@ -660,14 +658,12 @@ function setTrip(el, type){
   const dateTo = document.getElementById('dateTo');
   const field = document.getElementById('dateToField');
 
+  // Поле «Обратно» всегда доступно для выбора.
+  // Для oneway — визуально приглушаем, для round — подсвечиваем и ставим min.
   if (type === 'oneway'){
-    dateTo.disabled = true;
-    dateTo.value = '';
-    field.classList.add('disabled');
+    field.style.opacity = '.7';
   } else {
-    dateTo.disabled = false;
-    field.classList.remove('disabled');
-    // синхронизируем min с датой вылета
+    field.style.opacity = '1';
     const df = document.getElementById('dateFrom').value;
     if (df) dateTo.min = df;
   }
@@ -689,7 +685,7 @@ function searchFlights(){
   const minP = parseFloat(document.getElementById('minPrice').value)||0;
   const maxP = parseFloat(document.getElementById('maxPrice').value)||Infinity;
 
-  // Валидация дат
+  // Валидация дат (только для round)
   const df = document.getElementById('dateFrom').value;
   const dt = document.getElementById('dateTo').value;
   if (tripType === 'round'){
@@ -807,7 +803,6 @@ function resetFilters(){
 
 // ============ CART ============
 function addToCart(id){
-  // проверяем, хватает ли мест под текущее число пассажиров
   const f = state.flights.find(x=>x.id===id);
   const already = state.cart[id]||0;
   if (f && (already + passengers) > f.seats_left){
@@ -952,8 +947,7 @@ const dateTo = document.getElementById('dateTo');
 dateFrom.value = fmtInput(today);
 dateFrom.min = fmtInput(today);
 dateTo.min = fmtInput(today);
-dateTo.disabled = true;
-document.getElementById('dateToField').classList.add('disabled');
+// ❗ dateTo НЕ блокируем — поле доступно всегда
 
 // синхронизация min у dateTo с датой вылета
 dateFrom.addEventListener('change', ()=>{
