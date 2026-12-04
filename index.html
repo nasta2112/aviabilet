@@ -415,9 +415,6 @@ input,select{font-family:inherit}
     </div>
     <nav class="topnav">
       <a href="#" class="active">Авиабилеты</a>
-      <a href="#">Отели</a>
-      <a href="#">Поезда</a>
-      <a href="#">Туры</a>
     </nav>
     <div class="top-actions">
       <button class="cart-pill" onclick="openCart()">
@@ -619,13 +616,13 @@ function genFlights(){
 
 // ============ STATE ============
 function loadState(){
-  const raw = localStorage.getItem('skybook_v4');
+  const raw = localStorage.getItem('skybook_v5');
   if (raw) return JSON.parse(raw);
   const s = { flights:genFlights(), cart:{}, bookings:[] };
-  localStorage.setItem('skybook_v4', JSON.stringify(s));
+  localStorage.setItem('skybook_v5', JSON.stringify(s));
   return s;
 }
-const save = () => localStorage.setItem('skybook_v4', JSON.stringify(state));
+const save = () => localStorage.setItem('skybook_v5', JSON.stringify(state));
 let state = loadState();
 
 let sortMode = 'price';
@@ -659,7 +656,6 @@ function setTrip(el, type){
   const field = document.getElementById('dateToField');
 
   // Поле «Обратно» всегда доступно для выбора.
-  // Для oneway — визуально приглушаем, для round — подсвечиваем и ставим min.
   if (type === 'oneway'){
     field.style.opacity = '.7';
   } else {
@@ -947,16 +943,14 @@ const dateTo = document.getElementById('dateTo');
 dateFrom.value = fmtInput(today);
 dateFrom.min = fmtInput(today);
 dateTo.min = fmtInput(today);
-// ❗ dateTo НЕ блокируем — поле доступно всегда
+// dateTo НЕ блокируем — поле доступно всегда
 
-// синхронизация min у dateTo с датой вылета
 dateFrom.addEventListener('change', ()=>{
   const v = dateFrom.value;
   if (v) dateTo.min = v;
   if (dateTo.value && dateTo.value < v) dateTo.value = v;
 });
 
-// ручной ввод пассажиров
 document.getElementById('passengers').addEventListener('input', ()=>{
   getPassengers();
   searchFlights();
