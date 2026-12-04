@@ -48,11 +48,15 @@ input,select{font-family:inherit}
 .search-field:last-of-type{border-right:none}
 .search-field:hover{background:var(--bg)}
 .search-field label{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
-.search-field input{border:none;outline:none;font-size:16px;font-weight:600;color:var(--text);width:100%;background:transparent;}
+.search-field input, .search-field select{border:none;outline:none;font-size:16px;font-weight:600;color:var(--text);width:100%;background:transparent;cursor:pointer;}
 .search-field input::placeholder{color:#94a3b8;font-weight:500}
+.search-field select option{font-size:16px;color:var(--text);font-weight:500;}
+.search-field.error{background:#fee2e2;}
+.search-field.error label{color:var(--danger);}
+.search-field.error select{color:var(--danger);}
 
 .pax-control{display:flex;align-items:center;gap:6px}
-.pax-control input{width:40px;text-align:center;font-size:16px;font-weight:700;border:none;outline:none;background:transparent;-moz-appearance:textfield;}
+.pax-control input{width:40px;text-align:center;font-size:16px;font-weight:700;border:none;outline:none;background:transparent;-moz-appearance:textfield;cursor:text;}
 .pax-control input::-webkit-outer-spin-button, .pax-control input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .pax-btn{width:26px;height:26px;border-radius:6px;background:var(--bg);color:var(--text);font-size:15px;font-weight:700;display:grid;place-items:center;transition:.15s;}
 .pax-btn:hover{background:var(--brand-light);color:var(--brand)}
@@ -233,10 +237,22 @@ input,select{font-family:inherit}
       <button class="trip-tab" onclick="setTrip(this,'multi')">Сложный маршрут</button>
     </div>
     <div class="search-card">
-      <div class="search-field"><label>Откуда</label><input id="from" placeholder="Москва" autocomplete="off"></div>
-      <div class="search-field"><label>Куда</label><input id="to" placeholder="Сочи" autocomplete="off"></div>
-      <div class="search-field"><label>Туда</label><input id="dateFrom" type="date"></div>
-      <div class="search-field" id="dateToField"><label>Обратно</label><input id="dateTo" type="date"></div>
+      <div class="search-field" id="fromField">
+        <label>Откуда</label>
+        <select id="from"></select>
+      </div>
+      <div class="search-field" id="toField">
+        <label>Куда</label>
+        <select id="to"></select>
+      </div>
+      <div class="search-field">
+        <label>Туда</label>
+        <input id="dateFrom" type="date">
+      </div>
+      <div class="search-field" id="dateToField">
+        <label>Обратно</label>
+        <input id="dateTo" type="date">
+      </div>
       <div class="search-field">
         <label>Пассажиры</label>
         <div class="pax-control">
@@ -349,7 +365,7 @@ input,select{font-family:inherit}
 <div class="toast" id="toast"></div>
 
 <script>
-// ============ УТИЛИТЫ ============
+// ============ ДАННЫЕ ============
 const CITIES = ["Москва","Санкт-Петербург","Казань","Сочи","Екатеринбург","Новосибирск","Краснодар","Калининград"];
 const AIRLINES = ["Аэрофлот","S7 Airlines","Победа","UTair","Уральские авиалинии","Россия"];
 const rand = n => Math.floor(Math.random()*n);
@@ -359,18 +375,17 @@ const fmtT = d => pad(d.getHours())+':'+pad(d.getMinutes());
 const fmtD = d => pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear();
 const fmtInputDate = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
 
-// ============ ГЕНЕРАТОР РЕЙСОВ (НА 2026 ГОД) ============
+// ============ ГЕНЕРАТОР РЕЙСОВ (ДЕКАБРЬ 2026) ============
 function genFlights(){
   const arr = [];
   let id = 1;
-  // Генерируем рейсы на весь декабрь 2026 года, чтобы точно совпало с вашими датами на скриншоте
   for (let day = 1; day <= 31; day++){
-    for (let k = 0; k < 5; k++){ // по 5 рейсов на каждый день
+    for (let k = 0; k < 5; k++){
       let from = CITIES[rand(CITIES.length)];
       let to = CITIES[rand(CITIES.length)];
       while(to === from) to = CITIES[rand(CITIES.length)];
       
-      const dep = new Date(2026, 11, day); // Декабрь 2026
+      const dep = new Date(2026, 11, day);
       dep.setHours(6 + rand(16), rand(4)*15, 0, 0);
       const dur = (1 + rand(6))*60 + rand(60);
       const arrive = new Date(dep.getTime() + dur*60*1000);
@@ -379,7 +394,7 @@ function genFlights(){
         id: id++, from_city: from, to_city: to,
         depart_time: fmtDT(dep), arrive_time: fmtDT(arrive),
         depart_date: fmtD(dep), arrive_date: fmtD(arrive),
-        depart_iso: fmtInputDate(dep), // для фильтра
+        depart_iso: fmtInputDate(dep),
         depart_hm: fmtT(dep), arrive_hm: fmtT(arrive),
         duration: dur, airline: AIRLINES[rand(AIRLINES.length)],
         price: 3000 + rand(15000), seats_left: 50 + rand(150),
@@ -392,18 +407,52 @@ function genFlights(){
 
 // ============ STATE ============
 function loadState(){
-  const raw = localStorage.getItem('skybook_v7'); // обновил ключ, чтобы сбросить кэш
+  const raw = localStorage.getItem('skybook_v8'); // Обновил ключ для сброса кэша
   if (raw) return JSON.parse(raw);
   const s = { flights: genFlights(), cart: {}, bookings: [] };
-  localStorage.setItem('skybook_v7', JSON.stringify(s));
+  localStorage.setItem('skybook_v8', JSON.stringify(s));
   return s;
 }
-const save = () => localStorage.setItem('skybook_v7', JSON.stringify(state));
+const save = () => localStorage.setItem('skybook_v8', JSON.stringify(state));
 let state = loadState();
 
 let sortMode = 'price';
 let tripType = 'oneway';
 let passengers = 1;
+
+// ============ ЗАПОЛНЕНИЕ СПИСКОВ ГОРОДОВ ============
+function initCities(){
+  const fromSelect = document.getElementById('from');
+  const toSelect = document.getElementById('to');
+  
+  fromSelect.innerHTML = CITIES.map(c => `<option value="${c}">${c}</option>`).join('');
+  toSelect.innerHTML = CITIES.map(c => `<option value="${c}">${c}</option>`).join('');
+  
+  // По умолчанию ставим Москва -> Сочи
+  fromSelect.value = 'Москва';
+  toSelect.value = 'Сочи';
+  
+  // Обработчики для проверки совпадения
+  fromSelect.addEventListener('change', checkCityMatch);
+  toSelect.addEventListener('change', checkCityMatch);
+}
+
+function checkCityMatch(){
+  const fromSelect = document.getElementById('from');
+  const toSelect = document.getElementById('to');
+  const fromField = document.getElementById('fromField');
+  const toField = document.getElementById('toField');
+  
+  if (fromSelect.value === toSelect.value) {
+    fromField.classList.add('error');
+    toField.classList.add('error');
+    return false;
+  } else {
+    fromField.classList.remove('error');
+    toField.classList.remove('error');
+    return true;
+  }
+}
 
 // ============ ПАССАЖИРЫ ============
 function changePax(delta){
@@ -441,24 +490,27 @@ function setSort(el, mode){
 
 // ============ ПОИСК ============
 function searchFlights(){
+  if (!checkCityMatch()) {
+    toast('Города отправления и прибытия не должны совпадать!');
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('resultsMeta').textContent = 'Исправьте ошибку в городах';
+    return;
+  }
+
   getPassengers();
 
-  const from = document.getElementById('from').value.trim().toLowerCase();
-  const to = document.getElementById('to').value.trim().toLowerCase();
+  const from = document.getElementById('from').value.toLowerCase();
+  const to = document.getElementById('to').value.toLowerCase();
   const minP = parseFloat(document.getElementById('minPrice').value)||0;
   const maxP = parseFloat(document.getElementById('maxPrice').value)||Infinity;
   const df = document.getElementById('dateFrom').value;
 
   // Фильтрация
   let result = state.flights.filter(f => {
-    // 1. Проверка на дату (если выбрана)
     if (df && f.depart_iso !== df) return false;
-    // 2. Проверка на места
     if (f.seats_left < passengers) return false;
-    // 3. Города
-    if (from && !f.from_city.toLowerCase().includes(from)) return false;
-    if (to && !f.to_city.toLowerCase().includes(to)) return false;
-    // 4. Цена
+    if (from && f.from_city.toLowerCase() !== from) return false;
+    if (to && f.to_city.toLowerCase() !== to) return false;
     if (f.price < minP || f.price > maxP) return false;
     
     return true;
@@ -475,8 +527,8 @@ function searchFlights(){
       ? `Найдено ${result.length} рейсов · ${passengers} ${passengers===1?'пассажир':'пассажира'}` 
       : 'Ничего не найдено по вашим параметрам';
   
-  const titleFrom = from ? from[0].toUpperCase()+from.slice(1) : 'Все города';
-  const titleTo = to ? to[0].toUpperCase()+to.slice(1) : 'Все города';
+  const titleFrom = document.getElementById('from').value;
+  const titleTo = document.getElementById('to').value;
   document.getElementById('resultsTitle').textContent = `${titleFrom} → ${titleTo}`;
 
   renderFlights(result);
@@ -549,8 +601,6 @@ function renderFlights(list){
 function renderAirlineFilters(){
   const box = document.getElementById('airlineFilters');
   const counts = {};
-  // Считаем авиакомпании только среди тех рейсов, которые подходят по дате и городам
-  // (для простоты считаем по всем сгенерированным)
   state.flights.forEach(f => counts[f.airline] = (counts[f.airline]||0)+1);
   
   box.innerHTML = Object.entries(counts).map(([a,c])=>`
@@ -704,7 +754,6 @@ function toast(msg){
 const dateFrom = document.getElementById('dateFrom');
 const dateTo = document.getElementById('dateTo');
 
-// Ставим дефолтную дату 04.12.2026 (как на вашем скрине)
 dateFrom.value = '2026-12-04';
 dateTo.value = '2026-12-09';
 
@@ -713,7 +762,8 @@ document.getElementById('passengers').addEventListener('input', ()=>{
   searchFlights();
 });
 
-// Запускаем первый поиск
+// Заполняем города и запускаем поиск
+initCities();
 searchFlights();
 renderCart();
 </script>
