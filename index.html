@@ -366,32 +366,48 @@ const DB = {
   flights: [],
   bookings: [],
 
+  // Генератор рейсов: теперь создает по 2-3 рейса из каждого города в каждый другой
   initFlights: function() {
     let id = 1;
+    
+    // Перебираем все дни месяца
     for (let day = 1; day <= 31; day++) {
-      for (let k = 0; k < 5; k++) {
-        let from = this.cities[Math.floor(Math.random() * this.cities.length)];
-        let to = this.cities[Math.floor(Math.random() * this.cities.length)];
-        while (to === from) to = this.cities[Math.floor(Math.random() * this.cities.length)];
+      // Перебираем все города отправления
+      for (let i = 0; i < this.cities.length; i++) {
+        let fromCity = this.cities[i];
         
-        const dep = new Date(2026, 11, day);
-        dep.setHours(6 + Math.floor(Math.random() * 16), Math.floor(Math.random() * 4) * 15, 0, 0);
-        const dur = (1 + Math.floor(Math.random() * 6)) * 60 + Math.floor(Math.random() * 60);
-        const arrive = new Date(dep.getTime() + dur * 60 * 1000);
-        
-        const pad = n => n < 10 ? '0' + n : '' + n;
-        const fmtDT = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-        const fmtT = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
-        const fmtD = d => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
-        const fmtInputDate = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        // Перебираем все города прибытия (кроме того же самого)
+        for (let j = 0; j < this.cities.length; j++) {
+          if (i === j) continue; // Пропускаем, если города совпадают
+          let toCity = this.cities[j];
+          
+          // Создаем 2 или 3 рейса на это направление
+          const flightsCount = 2 + Math.floor(Math.random() * 2);
+          
+          for (let k = 0; k < flightsCount; k++) {
+            const dep = new Date(2026, 11, day);
+            // Время вылета: от 6 до 22 часов
+            dep.setHours(6 + Math.floor(Math.random() * 16), Math.floor(Math.random() * 4) * 15, 0, 0);
+            
+            // Длительность: от 1 до 7 часов
+            const dur = (1 + Math.floor(Math.random() * 6)) * 60 + Math.floor(Math.random() * 60);
+            const arrive = new Date(dep.getTime() + dur * 60 * 1000);
+            
+            const pad = n => n < 10 ? '0' + n : '' + n;
+            const fmtDT = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+            const fmtT = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+            const fmtD = d => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+            const fmtInputDate = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 
-        this.flights.push({
-          id: id++, from_city: from, to_city: to, depart_time: fmtDT(dep), arrive_time: fmtDT(arrive),
-          depart_date: fmtD(dep), arrive_date: fmtD(arrive), depart_iso: fmtInputDate(dep), depart_hm: fmtT(dep),
-          arrive_hm: fmtT(arrive), duration: dur, airline: this.airlines[Math.floor(Math.random() * this.airlines.length)],
-          price: 3000 + Math.floor(Math.random() * 15000), seats_left: 50 + Math.floor(Math.random() * 150),
-          stops: Math.random() < 0.2 ? 1 : 0
-        });
+            this.flights.push({
+              id: id++, from_city: fromCity, to_city: toCity, depart_time: fmtDT(dep), arrive_time: fmtDT(arrive),
+              depart_date: fmtD(dep), arrive_date: fmtD(arrive), depart_iso: fmtInputDate(dep), depart_hm: fmtT(dep),
+              arrive_hm: fmtT(arrive), duration: dur, airline: this.airlines[Math.floor(Math.random() * this.airlines.length)],
+              price: 3000 + Math.floor(Math.random() * 15000), seats_left: 50 + Math.floor(Math.random() * 150),
+              stops: Math.random() < 0.2 ? 1 : 0
+            });
+          }
+        }
       }
     }
   },
@@ -404,8 +420,9 @@ const DB = {
     return this.flights.filter(f => {
       if (date && f.depart_iso !== date) return false;
       if (f.seats_left < passengers) return false;
-      if (from && !f.from_city.toLowerCase().includes(from.toLowerCase())) return false;
-      if (to && !f.to_city.toLowerCase().includes(to.toLowerCase())) return false;
+      // Точное совпадение по городу, так как теперь у нас select, а не ручной ввод
+      if (from && f.from_city !== from) return false;
+      if (to && f.to_city !== to) return false;
       if (f.price < minPrice) return false;
       if (f.price > maxPrice) return false;
       return true;
@@ -507,8 +524,8 @@ function setSort(el, mode){
 
 function searchFlights(){
   getPassengers();
-  const from = document.getElementById('from').value.trim();
-  const to = document.getElementById('to').value.trim();
+  const from = document.getElementById('from').value;
+  const to = document.getElementById('to').value;
   const minP = parseFloat(document.getElementById('minPrice').value)||0;
   const maxP = parseFloat(document.getElementById('maxPrice').value)||Infinity;
   const df = document.getElementById('dateFrom').value;
@@ -521,7 +538,9 @@ function searchFlights(){
 
   document.getElementById('resultsMeta').textContent = result.length ? `Найдено ${result.length} рейсов · ${passengers} ${passengers===1?'пассажир':'пассажира'}` : 'Ничего не найдено';
   document.getElementById('resultsTitle').textContent = `${from || 'Все города'} → ${to || 'Все города'}`;
-  renderFlights(result);
+  
+  // Ограничиваем вывод до 50 карточек, чтобы не вешать браузер, если ищут "Все города"
+  renderFlights(result.slice(0, 50));
 }
 
 function renderFlights(list){
